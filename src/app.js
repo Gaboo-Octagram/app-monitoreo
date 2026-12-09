@@ -82,7 +82,7 @@ const ui = {
   openAreas: new Set(), openDays: new Set(), closedObs: new Set(), invalid: new Set(), init: false,
   hist: { q: '', area: '', from: '', to: '', only: '' },
   auditDate: '',
-  sum: { period: 'week', ref: todayISO(), weeks: 3 },
+  sum: { period: 'week', ref: todayISO(), weeks: 3, cat: 'trabajadores', heatOpen: {} },   // heatOpen: áreas abiertas o cerradas a mano en la tabla de calor
   cfgTab: 'areas', cfgArea: '', cfgSub: '', users: { list: null, loading: false, error: '' },
   groups: { open: new Set(), closed: new Set() }   // meses y semanas del Historial
 };
@@ -783,7 +783,7 @@ function trendPoints(s) {
 }
 
 function trendSVG(pts) {
-  const W = 640, H = 220, L = 34, R = 10, T = 10, B = 26, n = pts.length;
+  const W = 640, H = 170, L = 34, R = 10, T = 10, B = 26, n = pts.length;
   const x = i => L + (n <= 1 ? (W - L - R) / 2 : i * (W - L - R) / (n - 1));
   const y = v => T + (100 - v) * (H - T - B) / 100;
   let g = '', path = '', prev = false;
@@ -800,90 +800,136 @@ const barRow = (label, p) => `<div class="bar-row"><span class="bar-label" title
   <div class="bar-track"><div class="bar-fill ${pctClass(p)}" style="width:${p ?? 0}%"></div><span class="bar-goal" style="left:${db.settings.goal}%" title="Meta ${db.settings.goal}%"></span></div>
   <span class="bar-val">${pctText(p)}</span></div>`;
 
-/* ---------- Comparativa por categoría y área, semana a semana ----------
-   Termina en la semana de la fecha de referencia y mira N semanas hacia atrás
-   (2, 3 o 4). Por cada categoría (Trabajadores, Limpieza, Orden) y cada área:
-   un porcentaje por semana. Sin dato = esa semana no se evaluó. */
-function weeksCompareData(n) {
+/* ---------- Tabla de calor: categoría × área (y sub-área) × semana ----------
+   Termina en la semana de la fecha de referencia y mira N semanas hacia atrás (2, 3 o 4).
+   Por cada categoría (Trabajadores, Limpieza, Orden): un porcentaje por área y semana; las áreas
+   con sub-áreas traen además una fila por sub-área. Sin dato (null) = esa semana no se evaluó. */
+const HEAT_TYPES = ['trabajadores', 'limpieza', 'orden'];
+const HEAT_WARN_MIN = 70;   // 90 a 100 verde, 70 a 89 amarillo, menos de 70 rojo (los mismos niveles del informe semanal)
+const heatClass = v => v === null || v === undefined ? 'none' : v >= db.settings.goal ? 'ok' : v >= HEAT_WARN_MIN ? 'warn' : 'nok';
+const heatAlert = v => v !== null && v !== undefined && v < db.settings.goal;
+const subFromLabel = label => { const m = /\((.+)\)\s*$/.exec(label || ''); return m ? m[1] : ''; };
+
+/* Un bloque guardado → su % completo y, si corresponde, su % por sub-área.
+   Limpieza y Orden ya vienen por sub-área (en la etiqueta). Trabajadores se guarda como un solo bloque
+   por área: se reparte por la sub-área de cada trabajador. Los informes importados traen su sub-área aparte. */
+function heatBlockParts(b, area) {
+  const whole = blockPct(b);
+  if (whole === null) return { whole, parts: [] };
+  if (b.type === 'trabajadores' && !b.imported) {
+    const subs = (area && area.subs) || [];
+    if (!subs.length) return { whole, parts: [] };
+    const groups = new Map();
+    (b.entries || []).forEach(e => { const s = (subOfWorker(area, e.w) || {}).name || ''; if (!groups.has(s)) groups.set(s, []); groups.get(s).push(e); });
+    return { whole, parts: [...groups].map(([sub, es]) => ({ sub, pct: pct(es) })).filter(x => x.sub && x.pct !== null) };
+  }
+  const sub = b.imported ? (b.sub || '') : subFromLabel(b.label);
+  return { whole, parts: sub ? [{ sub, pct: whole }] : [] };
+}
+
+function heatData(n) {
   const last = weekStartISO(ui.sum.ref), weeks = [];
   for (let i = n - 1; i >= 0; i--) {
     const d = parseISO(last); d.setDate(d.getDate() - 7 * i);
     const start = isoOf(d); d.setDate(d.getDate() + 6);
     weeks.push({ start, end: isoOf(d), label: weekLabel(start).replace('Semana del ', '') });
   }
-  const cats = ['trabajadores', 'limpieza', 'orden'].map(type => {
+  const audits = SCImport.all(db);
+  const cats = HEAT_TYPES.map(type => {
     const areas = db.areas.map(a => {
-      const vals = weeks.map(w => {
-        const ps = SCImport.all(db).filter(x => x.date >= w.start && x.date <= w.end)
-          .flatMap(x => x.areas.filter(r => r.areaId === a.id && !r.notEvaluated).flatMap(r => (r.blocks || []).filter(b => b.type === type).map(blockPct)))
-          .filter(v => v !== null);
-        return avg(ps);
+      const cols = weeks.map(w => {
+        const whole = [], bySub = new Map();
+        audits.filter(x => x.date >= w.start && x.date <= w.end).forEach(x => x.areas.filter(r => r.areaId === a.id && !r.notEvaluated).forEach(r =>
+          (r.blocks || []).filter(b => b.type === type).forEach(b => {
+            const bp = heatBlockParts(b, a); if (bp.whole === null) return;
+            whole.push(bp.whole);
+            bp.parts.forEach(p => { if (!bySub.has(p.sub)) bySub.set(p.sub, []); bySub.get(p.sub).push(p.pct); });
+          })));
+        return { v: avg(whole), subs: bySub };
       });
-      return { id: a.id, name: a.name, vals };
+      const known = (a.subs || []).map(s => s.name), rank = nm => { const i = known.indexOf(nm); return i < 0 ? 999 : i; };
+      const names = [...new Set(cols.flatMap(c => [...c.subs.keys()]))].sort((x, y) => rank(x) - rank(y));
+      return { id: a.id, name: a.name, vals: cols.map(c => c.v),
+        subs: names.map(name => ({ name, vals: cols.map(c => c.subs.has(name) ? avg(c.subs.get(name)) : null) })) };
     }).filter(a => a.vals.some(v => v !== null));
     return { type, name: CAT_LABEL[type], areas };
   });
   return { weeks, cats };
 }
 
-/* Una línea por semana (de la más antigua a la más reciente). Colores validados para modo oscuro
-   (distinguibles también con daltonismo) y, además, un símbolo distinto por semana. */
-const WEEK_COLORS = ['#3987e5', '#d95926', '#199e70', '#c98500'];
-const wkColor = (i, n) => WEEK_COLORS[(WEEK_COLORS.length - n) + i] || WEEK_COLORS[i];   // la semana más reciente siempre usa el último color
-const wkMarker = (i, x, y, r, color, attrs = '') => {
-  const f = `fill="${color}" stroke="var(--surface)" stroke-width="1.5" ${attrs}`;
-  return [`<circle cx="${x}" cy="${y}" r="${r}" ${f}/>`,
-    `<rect x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}" rx="1.5" ${f}/>`,
-    `<path d="M${x} ${y - r - 1}L${x + r + 1} ${y}L${x} ${y + r + 1}L${x - r - 1} ${y}Z" ${f}/>`,
-    `<path d="M${x} ${y - r - 1}L${x + r + 1} ${y + r}L${x - r - 1} ${y + r}Z" ${f}/>`][i % 4];
-};
-const wrapName = (name, max = 11) => {
-  const words = name.split(' '), lines = [''];
-  words.forEach(w => { const l = lines[lines.length - 1]; if (l && (l + ' ' + w).length > max) lines.push(w); else lines[lines.length - 1] = l ? l + ' ' + w : w; });
-  return lines.slice(0, 3);
+/* Qué mirar primero: en la semana más reciente, lo que está bajo la meta o bajó 5 puntos o más
+   frente a la semana anterior. Si una sub-área está marcada, no se repite su área. */
+const ATTN_DROP = 5, ATTN_MAX = 6;
+function attentionItems(d) {
+  const n = d.weeks.length, items = [];
+  d.cats.forEach(c => c.areas.forEach(a => {
+    const mk = (sub, vals) => {
+      const v = vals[n - 1], p = n > 1 ? vals[n - 2] : null;
+      if (v === null) return null;
+      const below = heatAlert(v), drop = p !== null && p - v >= ATTN_DROP;
+      return below || drop ? { type: c.type, cat: c.name, areaId: a.id, area: a.name, sub, v, p, below, drop } : null;
+    };
+    const subItems = a.subs.map(s => mk(s.name, s.vals)).filter(Boolean);
+    if (subItems.length) items.push(...subItems);
+    else { const it = mk('', a.vals); if (it) items.push(it); }
+  }));
+  return items.sort((x, y) => x.v - y.v);
+}
+
+function attentionHTML(d) {
+  const items = attentionItems(d), n = d.weeks.length, wl = d.weeks[n - 1].label;
+  const hasData = d.cats.some(c => c.areas.some(a => a.vals[n - 1] !== null));
+  if (!hasData) return `<div class="card attn none"><h3>Requiere atención</h3><p class="muted">Sin evaluaciones en la semana del ${esc(wl)}.</p></div>`;
+  if (!items.length) return `<div class="card attn good"><h3>Requiere atención</h3><p>Todo en meta (${db.settings.goal}% o más) en la semana del ${esc(wl)}.</p></div>`;
+  const chip = it => {
+    const nm = it.sub ? `${it.area} · ${it.sub}` : it.area, why = it.below ? '' : ` (bajó ${it.p - it.v})`;
+    return `<button class="attn-chip ${heatClass(it.v)}" data-action="attn-go" data-cat="${it.type}" data-area="${it.areaId}" title="Ver en la tabla">
+      <span class="attn-nm">${esc(nm)}</span><small>${esc(it.cat)}</small><b>${it.v}%${it.drop ? ' ↓' : ''}</b>${why ? `<small>${why.trim()}</small>` : ''}</button>`;
+  };
+  const more = items.length - ATTN_MAX;
+  return `<div class="card attn"><h3>Requiere atención<small>semana del ${esc(wl)} · bajo la meta de ${db.settings.goal}% o con una baja de ${ATTN_DROP} puntos o más</small></h3>
+    <div class="attn-list">${items.slice(0, ATTN_MAX).map(chip).join('')}${more > 0 ? `<span class="muted attn-more">y ${more} más en la tabla</span>` : ''}</div></div>`;
+}
+
+const heatCell = (vals, i) => {
+  const v = vals[i], p = i ? vals[i - 1] : null;
+  if (v === null) return '<td class="hm-c none" title="Sin auditoría esa semana">—</td>';
+  const ar = p === null ? '' : v > p ? ' <i class="up" aria-label="subió">↑</i>' : v < p ? ' <i class="dn" aria-label="bajó">↓</i>' : '';
+  return `<td class="hm-c ${heatClass(v)}"${p === null ? '' : ` title="Semana anterior: ${p}%"`}>${v}%${ar}</td>`;
 };
 
-/* Hasta 7 áreas: tres gráficos en una fila. Con más, se alargan (más ancho según la cantidad de áreas)
-   y cada gráfico ocupa su propia fila: los demás pasan hacia abajo. */
-const COMPARE_MAX_ROW = 7;
-const compareWide = d => Math.max(...d.cats.map(c => c.areas.length)) > COMPARE_MAX_ROW;
-function weeksLineChart(cat, d) {
-  const k = cat.areas.length, wide = compareWide(d), n = d.weeks.length;
-  const W = wide ? 90 * k + 60 : 460, H = wide ? 340 : 330, L = 34, R = 12, T = 20, B = (!wide && k > 4) ? 98 : 58;
-  if (!k) return '<p class="muted">Sin evaluaciones de esta categoría en estas semanas.</p>';
-  const all = cat.areas.flatMap(a => a.vals).filter(v => v !== null), goal = db.settings.goal;
-  const lo = Math.max(0, Math.min(Math.floor((Math.min(...all, goal) - 6) / 10) * 10, 80));   // el eje no empieza en 0: se acerca a los datos
-  const x = i => L + (i + 0.5) * (W - L - R) / k, y = v => T + (100 - v) * (H - T - B) / (100 - lo);
-  const ticks = []; for (let v = lo; v <= 100; v += (100 - lo) > 50 ? 20 : 10) ticks.push(v); if (ticks[ticks.length - 1] !== 100) ticks.push(100);
-  const grid = ticks.map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="g"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" class="ax">${v}</text>`).join('');
-  const rot = !wide && k > 4;   // con muchas áreas los nombres se inclinan para no pisarse
-  const xl = cat.areas.map((a, i) => rot
-    ? `<text transform="translate(${x(i)} ${H - B + 14}) rotate(-35)" text-anchor="end" class="ax">${esc(a.name)}</text>`
-    : `<text x="${x(i)}" y="${H - B + 16}" text-anchor="middle" class="ax">${wrapName(a.name).map((t, j) => `<tspan x="${x(i)}" dy="${j ? 14 : 0}">${esc(t)}</tspan>`).join('')}</text>`).join('');
-  const lines = d.weeks.map((w, wi) => {
-    const col = wkColor(wi, n), pts = cat.areas.map((a, i) => ({ i, v: a.vals[wi], a }));
-    let path = '', open = false;
-    pts.forEach(pt => { if (pt.v === null) { open = false; return; } path += `${open ? 'L' : 'M'}${x(pt.i).toFixed(1)} ${y(pt.v).toFixed(1)}`; open = true; });
-    const have = pts.filter(pt => pt.v !== null), hi = have.reduce((m, pt) => (m === null || pt.v > m.v ? pt : m), null), lo = have.reduce((m, pt) => (m === null || pt.v < m.v ? pt : m), null);
-    const last = wi === n - 1;
-    const marks = have.map(pt => `<g class="wk-pt">${wkMarker(wi, +x(pt.i).toFixed(1), +y(pt.v).toFixed(1), last ? 4.5 : 3.5, col)}<title>${esc(pt.a.name)} · ${esc(w.label)}: ${pctText(pt.v)}</title></g>`).join('');
-    const lab = (pt, dy) => pt ? `<text x="${x(pt.i).toFixed(1)}" y="${(y(pt.v) + dy).toFixed(1)}" text-anchor="middle" class="vl" fill="${col}">${Math.round(pt.v)}%</text>` : '';
-    return `<g class="wk wk-${wi}"><path d="${path}" fill="none" stroke="${col}" stroke-width="${last ? 2.5 : 1.75}" stroke-linejoin="round" stroke-linecap="round" class="wk-line"/>${marks}${lab(hi, -9)}${hi !== lo ? lab(lo, 16) : ''}</g>`;
+function heatTable(cat, d) {
+  const n = d.weeks.length;
+  if (!cat.areas.length) return '<p class="muted">Sin evaluaciones de esta categoría en estas semanas.</p>';
+  const rows = cat.areas.map(a => {
+    const key = `${cat.type}|${a.id}`, alert = a.subs.some(s => heatAlert(s.vals[n - 1]));
+    const open = key in ui.sum.heatOpen ? ui.sum.heatOpen[key] : alert;   // se abre solo si una sub-área está bajo la meta
+    const name = a.subs.length
+      ? `<button class="hm-tgl" data-action="heat-toggle" data-key="${key}" aria-expanded="${open}"><span class="hm-chev" aria-hidden="true">${open ? '▾' : '▸'}</span>${esc(a.name)}${!open && alert ? '<span class="hm-dot" title="Una sub-área está bajo la meta" aria-label="Una sub-área está bajo la meta"></span>' : ''}</button>`
+      : esc(a.name);
+    const head = `<tr class="hm-area" data-area="${a.id}"><td>${name}</td>${d.weeks.map((_, i) => heatCell(a.vals, i)).join('')}</tr>`;
+    const subs = open ? a.subs.map(s => `<tr class="hm-sub"><td>${esc(s.name)}</td>${d.weeks.map((_, i) => heatCell(s.vals, i)).join('')}</tr>`).join('') : '';
+    return head + subs;
   }).join('');
-  return `<svg class="cmp-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(cat.name)}: cumplimiento por área, últimas ${n} semanas">
-    ${grid}<line x1="${L}" x2="${W - R}" y1="${y(goal)}" y2="${y(goal)}" class="goal"/>${xl}${lines}</svg>`;
+  const total = d.weeks.map((_, i) => avg(cat.areas.map(a => a.vals[i]).filter(v => v !== null)));
+  return `<div class="hm-wrap"><table class="hm" aria-label="${esc(cat.name)}: cumplimiento por área y semana">
+    <thead><tr><th scope="col">Área</th>${d.weeks.map(w => `<th scope="col">${esc(w.label)}</th>`).join('')}</tr></thead>
+    <tbody>${rows}</tbody>
+    <tfoot><tr class="hm-total"><td>Total ${esc(cat.name.toLowerCase())}</td>${d.weeks.map((_, i) => heatCell(total, i)).join('')}</tr></tfoot></table></div>`;
 }
 
-function weeksCompareHTML() {
-  const n = ui.sum.weeks, d = weeksCompareData(n);
-  const order = ['orden', 'limpieza', 'trabajadores'];
-  const legend = d.weeks.map((w, i) => `<span class="cmp-key"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">${wkMarker(i, 7, 7, 4, wkColor(i, n))}</svg>${esc(w.label)}</span>`).join('');
-  const card = t => { const c = d.cats.find(x => x.type === t); return `<div class="card panel cmp"><h3>${esc(c.name)}: Cumplimiento por Área</h3>${weeksLineChart(c, d)}</div>`; };
+function weeksCompareHTML(d) {
+  const n = ui.sum.weeks, cur = d.cats.find(c => c.type === ui.sum.cat) || d.cats[0];
+  const tabs = d.cats.map(c => `<button class="seg-btn ${c.type === cur.type ? 'on' : ''}" role="tab" aria-selected="${c.type === cur.type}" data-action="cmp-cat" data-cat="${c.type}">${esc(c.name)}</button>`).join('');
+  const legend = `<span class="cmp-key"><i class="hm-c ok"></i>${db.settings.goal} a 100</span><span class="cmp-key"><i class="hm-c warn"></i>${HEAT_WARN_MIN} a ${db.settings.goal - 1}</span><span class="cmp-key"><i class="hm-c nok"></i>menos de ${HEAT_WARN_MIN}</span><span class="cmp-key"><i class="hm-c none"></i>sin auditoría</span><span class="muted">↑ ↓ comparan con la semana anterior. Termina en la semana de la fecha elegida arriba.</span>`;
   return `<div class="section-head cmp-head"><h2>Comparativa por semanas</h2>
-      <div class="seg" role="group" aria-label="Semanas a comparar">${[2, 3, 4].map(k => `<button class="seg-btn ${n === k ? 'on' : ''}" data-action="cmp-weeks" data-n="${k}">${k} semanas</button>`).join('')}</div></div>
-    <div class="cmp-legend">${legend}<span class="cmp-goal"><i></i>Meta ${db.settings.goal}%</span><span class="muted">Termina en la semana de la fecha elegida arriba. La más reciente va con la línea más gruesa. El eje parte cerca de los datos, no en 0.</span></div>
-    <div class="grid-3 ${compareWide(d) ? 'stack' : ''}">${order.map(card).join('')}</div>`;
+      <div class="cmp-ctl"><div class="seg" role="tablist" aria-label="Categoría">${tabs}</div>
+      <div class="seg" role="group" aria-label="Semanas a comparar">${[2, 3, 4].map(k => `<button class="seg-btn ${n === k ? 'on' : ''}" data-action="cmp-weeks" data-n="${k}">${k} semanas</button>`).join('')}</div></div></div>
+    <div class="cmp-legend">${legend}</div>
+    <div class="card panel cmp">${heatTable(cur, d)}</div>`;
 }
+
+const trendHas = s => trendPoints(s).filter(x => x.value !== null).length >= 2;
 
 function viewResumen() {
   const s = summaryData(), p = ui.sum.period;
@@ -895,20 +941,22 @@ function viewResumen() {
     <button class="btn sm" data-action="period-nav" data-dir="1" aria-label="Período siguiente">›</button>
     <div class="range"><strong>${esc(periodLabel(p, s.from, s.to))}</strong>Meta de cumplimiento: ${db.settings.goal}%</div>
     <button class="btn primary" data-action="report" ${db.audits.length ? '' : 'disabled'}>Generar informe</button></div>`;
-  if (!s.items.length) return head + `<div class="card empty"><h3>Sin auditorías en este período</h3><p>Cambia el período o la fecha, o guarda una auditoría desde Inicio.</p></div>${weeksCompareHTML()}`;
+  const hd = heatData(ui.sum.weeks);   // la comparativa por semanas no depende del período de arriba: solo de la fecha elegida
+  if (!s.items.length) return head + `<div class="card empty"><h3>Sin auditorías en este período</h3><p>Cambia el período o la fecha, o guarda una auditoría desde Inicio.</p></div>${attentionHTML(hd)}${weeksCompareHTML(hd)}`;
   const okN = s.entries.filter(e => e.status === 'ok').length;
   return head + `<div class="kpis">
     <div class="card kpi"><div class="label">Cumplimiento general</div><div class="value">${pctText(s.total)}</div><div class="sub2">${pillHTML(s.total)}</div></div>
     <div class="card kpi"><div class="label">Auditorías (días)</div><div class="value">${s.audits.length}</div><div class="sub2">${s.items.length} ${plural(s.items.length, 'evaluación de área', 'evaluaciones de área')}</div></div>
     <div class="card kpi"><div class="label">Checks evaluados</div><div class="value">${s.entries.length}</div><div class="sub2">${okN} conformes</div></div>
     <div class="card kpi"><div class="label">No conformidades</div><div class="value" style="color:${s.nokEntries.length ? 'var(--nok)' : 'inherit'}">${s.nokEntries.length}</div><div class="sub2">hallazgos registrados</div></div></div>
+    ${attentionHTML(hd)}
+    ${weeksCompareHTML(hd)}
     <div class="mid-grid">
       <div class="card panel"><h3>Hallazgos más repetidos</h3>${s.topFindings.length ? `<ul class="rank">${s.topFindings.map(([k, n]) => { const [t, a] = k.split('||'); return `<li><span>${esc(t)}<small>${esc(a)}</small></span><span class="count">${n}</span></li>`; }).join('')}</ul>` : '<p class="muted">Sin no conformidades en el período.</p>'}</div>
       <div class="card panel"><h3>Personal con más hallazgos</h3>${s.topWorkers.length ? `<ul class="rank">${s.topWorkers.map(([w, n]) => `<li><span>${esc(w)}</span><span class="count">${n}</span></li>`).join('')}</ul>` : '<p class="muted">Sin hallazgos asociados a personal.</p>'}</div>
-      <div class="card panel mid-wide"><h3>Cumplimiento por categoría</h3>${s.byCat.map(c => barRow(c.name, c.pct)).join('')}
-        ${p === 'day' ? '' : `<h3 style="margin-top:22px">Tendencia<small>${p === 'year' ? 'por mes' : 'por día'}</small></h3>${trendSVG(trendPoints(s))}`}</div>
-    </div>
-    </div>${weeksCompareHTML()}`;
+      <div class="card panel mid-wide"><h3>Cumplimiento por categoría${p === 'day' || !trendHas(s) ? '' : `<small>y tendencia ${p === 'year' ? 'por mes' : 'por día'}</small>`}</h3>${s.byCat.map(c => barRow(c.name, c.pct)).join('')}
+        ${p === 'day' ? '' : trendHas(s) ? `<div class="trend-box">${trendSVG(trendPoints(s))}</div>` : '<p class="muted trend-none">La tendencia aparece cuando hay al menos 2 ' + (p === 'year' ? 'meses' : 'días') + ' con auditorías en el período.</p>'}</div>
+    </div>`;
 }
 
 /* ----- Informe semanal por sala ----- */
@@ -1437,6 +1485,14 @@ document.addEventListener('click', async e => {
     case 'export-csv': exportCsv(); break;
     /* Resumen */
     case 'cmp-weeks': ui.sum.weeks = Number(el.dataset.n) || 3; render(true); break;
+    case 'cmp-cat': ui.sum.cat = el.dataset.cat; render(true); break;
+    case 'heat-toggle': ui.sum.heatOpen[el.dataset.key] = el.getAttribute('aria-expanded') !== 'true'; render(true); break;
+    case 'attn-go': {   // desde "Requiere atención": ir a esa categoría y abrir el área
+      ui.sum.cat = el.dataset.cat; ui.sum.heatOpen[`${el.dataset.cat}|${el.dataset.area}`] = true; render(true);
+      const row = document.querySelector(`.hm-area[data-area="${el.dataset.area}"]`);
+      if (row) { row.scrollIntoView({ block: 'center', behavior: 'smooth' }); row.classList.add('flash'); setTimeout(() => row.classList.remove('flash'), 1600); }
+      break;
+    }
     case 'period': ui.sum.period = el.dataset.p; render(true); break;
     case 'period-nav': shiftRef(Number(el.dataset.dir)); render(true); break;
     case 'report': openReport(); break;

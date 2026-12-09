@@ -444,17 +444,10 @@ tr.invalid td{box-shadow:none;background:var(--nok-soft)}
 .mid-grid{display:grid;grid-template-columns:1fr 1fr 2fr;gap:14px;margin-bottom:14px;align-items:start}
 @media (max-width:1100px){.mid-grid{grid-template-columns:1fr 1fr}.mid-grid .mid-wide{grid-column:1 / -1}}
 @media (max-width:640px){.mid-grid{grid-template-columns:1fr}}
-.cmp-svg{width:100%;height:auto;display:block}
-.cmp-svg .g{stroke:var(--border);stroke-width:1}
-.cmp-svg .ax{fill:var(--muted);font-size:13px}
-.cmp-svg .goal{stroke:var(--muted);stroke-width:1;stroke-dasharray:5 4}
-.cmp-svg .goal-t{fill:var(--muted)}
-.cmp-svg .vl{font-size:13px;font-weight:700;paint-order:stroke;stroke:var(--surface);stroke-width:3px}
 .grid-3{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
 .cmp-goal{display:inline-flex;align-items:center;gap:6px}
 .cmp-goal i{width:18px;border-top:1px dashed var(--muted);display:inline-block}
 
-.grid-3.stack{grid-template-columns:1fr}
 
 /* Sub-áreas (Configuración e Inicio) */
 .sub-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px}
@@ -490,3 +483,44 @@ td select[data-change="user-role"]{min-width:170px}
 .imp-tbl input[type=number]{width:70px}
 
 .photo-alt{width:auto;min-width:30px;padding:0 10px;font-size:12px}
+
+/* Resumen: requiere atención + tabla de calor por semanas */
+.attn{padding:14px 16px;margin-bottom:14px}
+.attn h3{font-size:14px;font-weight:600;margin-bottom:10px}
+.attn h3 small{color:var(--muted);font-weight:400;margin-left:8px}
+.attn.good{border-color:rgba(34,197,139,.35);background:var(--ok-soft)}
+.attn.good h3,.attn.good p{color:var(--ok)}
+.attn-list{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.attn-chip{display:inline-flex;align-items:baseline;gap:8px;padding:7px 11px;border-radius:9px;border:1px solid var(--border-2);background:var(--surface-2);cursor:pointer;text-align:left}
+.attn-chip:hover{border-color:var(--accent)}
+.attn-chip small{color:var(--muted)}
+.attn-chip b{font-variant-numeric:tabular-nums}
+.attn-chip.warn b{color:var(--warn)} .attn-chip.nok b{color:var(--nok)} .attn-chip.ok b{color:var(--ok)}
+.attn-more{font-size:.9em}
+.cmp-ctl{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.cmp-key i.hm-c{width:14px;height:14px;padding:0;border-radius:4px;display:inline-block}
+.hm-wrap{overflow-x:auto}
+.hm{width:100%;border-collapse:separate;border-spacing:0 3px;table-layout:fixed;min-width:420px}
+.hm th{font-weight:500;font-size:12px;color:var(--muted);text-align:center;padding:4px 6px}
+.hm th:first-child,.hm td:first-child{text-align:left;width:34%}
+.hm td{padding:7px 10px}
+.hm-c{text-align:center;border-radius:7px;font-weight:600;font-variant-numeric:tabular-nums}
+.hm-c.ok{background:var(--ok-soft);color:var(--ok)}
+.hm-c.warn{background:var(--warn-soft);color:var(--warn)}
+.hm-c.nok{background:var(--nok-soft);color:var(--nok)}
+.hm-c.none{background:var(--surface-2);color:var(--muted);font-weight:400}
+.hm-c i{font-style:normal;font-weight:700}
+.hm-area td:first-child{font-weight:600}
+.hm-sub td:first-child{padding-left:28px;color:var(--muted)}
+.hm-sub .hm-c{font-weight:500}
+.hm-total td:first-child{font-weight:600;border-top:1px solid var(--border);padding-top:10px}
+.hm-total .hm-c{outline:1px solid var(--border-2)}
+.hm-tgl{background:none;border:0;padding:0;cursor:pointer;font-weight:600;display:inline-flex;align-items:center;gap:6px;color:inherit;text-align:left}
+.hm-tgl:hover{color:var(--accent)}
+.hm-chev{color:var(--muted);width:12px}
+.hm-dot{width:8px;height:8px;border-radius:50%;background:var(--warn);display:inline-block}
+.hm-area.flash td{animation:hmflash 1.6s ease-out}
+@keyframes hmflash{0%{box-shadow:inset 0 0 0 100px rgba(47,107,255,.25)}100%{box-shadow:none}}
+.trend-box{margin-top:14px;padding-top:10px;border-top:1px solid var(--border)}
+.trend-none{margin-top:14px;font-size:.9em}
+.cmp.panel{margin-bottom:14px}
