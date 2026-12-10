@@ -94,7 +94,7 @@
       id: 'imp-' + im.id, date: im.start, ts: im.start + 'T12:00:00', evaluator: '', imported: true,
       areas: [{
         areaId: im.areaId, areaName: im.areaName, boss: '', notEvaluated: false, total: 0, done: 0,
-        blocks: im.rows.map((r, i) => ({ id: 'imp' + i, type: r.type, label: labelFor(r.type, r.sub), entries: [], pct: r.pct, imported: true }))
+        blocks: im.rows.map((r, i) => ({ id: 'imp' + i, type: r.type, label: labelFor(r.type, r.sub), sub: r.sub || '', entries: [], pct: r.pct, imported: true }))
       }]
     }));
   }
