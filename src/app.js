@@ -166,6 +166,19 @@ function modal({ title, titleHTML, body, buttons = [], size = '', wide = false, 
   $('.overlay', root).addEventListener('mousedown', e => { if (e.target.classList.contains('overlay')) closeModal(); });
   if (onOpen) onOpen(m);
 }
+/* Si una foto de la nube no carga porque su enlace venció, pide un enlace nuevo para esa misma foto. */
+document.addEventListener('error', async e => {
+  const img = e.target;
+  if (!(img instanceof HTMLImageElement) || img.dataset.renewed || !window.sb) return;
+  const m = (img.getAttribute('src') || '').match(/\/audit-photos\/([^?]+)/);
+  if (!m) return;
+  img.dataset.renewed = '1';
+  try {
+    const { data } = await window.sb.storage.from('audit-photos').createSignedUrl(decodeURIComponent(m[1]), 3600);
+    if (data && data.signedUrl) img.src = data.signedUrl;
+  } catch (err) { console.warn('No se pudo renovar la foto:', err); }
+}, true);
+
 document.addEventListener('keydown', e => {
   const lightbox = $('.lightbox');
   if (e.key === 'Escape') {
