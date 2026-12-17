@@ -1829,7 +1829,9 @@ async function pullCloudAudits(force) {
       if (!dirty) {
         /* Si la nube devuelve menos fotos de las que hay aquí (p. ej. fallaron los enlaces),
            no se reemplaza la copia local: las fotos no se pierden por una lectura incompleta. */
-        if (photoCount(c) < photoCount(l)) { console.warn('Fotos incompletas en la nube para', l.date); return; }
+        /* Solo se protege una copia local en base64 (única copia que queda). Los enlaces a la nube que no
+           existen en Storage se reemplazan por lo que dice la nube, para no mostrar imágenes rotas. */
+        if (photoCount(c) < photoCount(l) && hasDataPhotos(l)) { console.warn('Fotos incompletas en la nube para', l.date); return; }
         /* Las fotos locales (base64) se cambian por las de la nube solo si la nube tiene todas:
            misma cantidad. Así se libera espacio del navegador sin perder ninguna foto. */
         const photosInCloud = hasDataPhotos(l) && photoCount(c) >= photoCount(l) && photoCount(l) > 0;
