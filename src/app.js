@@ -1783,6 +1783,7 @@ async function syncPending(limit = 5) {
     try { r = await SupabaseWrite.saveAudit(aud, db); }
     catch (e) { reason = `${aud.date}: ${(e && e.message) || 'error desconocido al subir'}`; break; }
     if (r && r.skipped === 'conflicto') { await pullCloudAudits(true); try { r = await SupabaseWrite.saveAudit(aud, db); } catch (e) { reason = `${aud.date}: ${(e && e.message) || 'error al subir'}`; break; } }
+    if (r && r.ok && r.failedPhotos) { reason = `${aud.date}: no se subieron ${r.failedPhotos} foto(s); queda pendiente para reintentar.`; break; }
     if (r && r.ok) { aud.cloudId = r.auditId; aud.cloudUpdatedAt = r.updatedAt || aud.cloudUpdatedAt; aud.cloudSyncedAt = new Date().toISOString(); delete aud.cloudSkipped; synced++; }
     else if (r && ['enviada', 'rol', 'sin-local'].includes(r.skipped)) aud.cloudSkipped = r.skipped;
     else { reason = SYNC_REASON[r && r.skipped] || `${aud.date}: no se pudo subir (${(r && r.skipped) || 'motivo desconocido'}).`; break; }
