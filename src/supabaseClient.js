@@ -1,6 +1,6 @@
 // src/supabaseClient.js
-const SUPABASE_URL = "https://poccjhffwbaxojsaxjak.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_yryOLE6DaVBvAWzpAVxVUQ_05NFAUTp";
+const SUPABASE_URL = "https://nswzqlwsvoamryatyqsv.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5zd3pxbHdzdm9hbXJ5YXR5cXN2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMxNjc3OTMsImV4cCI6MjEwODc0Mzc5M30.MEPUH6YNVtJRgO4BZPlE4wL-96xBAbYGPhFmWeMRc5Q";
 
 (function initSupabase() {
   try {
