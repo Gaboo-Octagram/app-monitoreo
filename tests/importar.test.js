@@ -6,7 +6,10 @@ const dir = path.join(__dirname, '..', 'src') + path.sep;
 const errors = [];
 const check = (n, c) => { console.log((c ? 'OK   ' : 'FALLA') + ' ' + n); if (!c) errors.push(n); };
 const tick = (ms = 40) => new Promise(r => setTimeout(r, ms));
-const teja = require('./fixtures/teja-s41.json'), sup = require('./fixtures/super-s41.json');
+// Los fixtures son volcados de informes reales (gitignored por *.json): si no están en tests/fixtures, la prueba se omite.
+let teja, sup;
+try { teja = require('./fixtures/teja-s41.json'); sup = require('./fixtures/super-s41.json'); }
+catch (e) { console.log('SKIP  importar: faltan tests/fixtures/teja-s41.json y super-s41.json (no se suben al repo)'); process.exit(0); }
 
 /* --- Lector aislado (sin pantalla) --- */
 const sandbox = { window: {} };
@@ -156,6 +159,7 @@ function fakeCloud() {
   pg2.w.dispatchEvent(new pg2.w.CustomEvent('sc-auth')); await tick(150);
   const ref = pg2.$('[data-sum="ref"]');
   if (ref) { ref.value = '2026-10-14'; ref.dispatchEvent(new pg2.w.Event('change', { bubbles: true })); await tick(80); }
+  const tabLim = pg2.$('[data-action="cmp-cat"][data-cat="limpieza"]'); if (tabLim) { tabLim.click(); await tick(80); }
   check('Resumen: aparece la semana importada (96%) junto a la real (100%)', /96%/.test(pg2.$('#view').textContent) && /Sala Supermercado/.test(pg2.$('#view').textContent));
 
   /* Eliminar */
