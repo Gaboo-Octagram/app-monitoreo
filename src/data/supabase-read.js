@@ -25,19 +25,21 @@
   /* Traduce los errores técnicos a algo que se entienda. */
   function friendly(error, table) {
     const raw = String((error && (error.message || error.details || error.hint)) || error || '');
+    const kind = SCNormalize.errorKind(error);   // auth | permission | network | schema | unknown
     let text;
-    if (/JWT expired|invalid jwt|jwt malformed|expected 3 parts in jwt|not authenticated|invalid claim/i.test(raw)) {
+    if (kind === 'auth') {
       text = 'La sesión no es válida o caducó. Cierra sesión y vuelve a entrar.';
-    } else if (/permission denied|row-level security|violates row-level|insufficient privilege/i.test(raw)) {
+    } else if (kind === 'permission') {
       text = 'Tu cuenta no tiene permiso' + (table ? ` en la tabla ${table}` : '') + '. Detalle: ' + raw.slice(0, 180);
-    } else if (/failed to fetch|networkerror|load failed|network request failed|fetch failed/i.test(raw)) {
+    } else if (kind === 'network') {
       text = 'No hay conexión con la nube. Revisa internet e inténtalo de nuevo.';
-    } else if (/does not exist|schema cache|could not find the table/i.test(raw)) {
+    } else if (kind === 'schema') {
       text = 'Falta una tabla o columna en la base de datos' + (table ? ` (${table})` : '') + '. Detalle: ' + raw.slice(0, 160) + ' — Si ya ejecutaste las migraciones, recarga el esquema en Supabase (notify pgrst, \'reload schema\').';
     } else {
       text = raw || 'No se pudieron leer los datos de la nube.';
     }
     const err = new Error(text);
+    err.code = kind;
     err.table = table || null;
     err.raw = raw;
     return err;
@@ -237,7 +239,7 @@
         return { ...base, blocks };
       });
       return {
-        id: a.id, cloudId: a.id, cloudSyncedAt: a.updated_at, cloudUpdatedAt: a.updated_at, updatedAt: a.updated_at, date: a.audit_date, ts: a.created_at,
+        id: SCNormalize.id(a.id), cloudId: SCNormalize.id(a.id), cloudSyncedAt: a.updated_at, cloudUpdatedAt: a.updated_at, updatedAt: a.updated_at, date: SCNormalize.day(a.audit_date), ts: a.created_at,
         evaluator: a.evaluator_name || '', goal: a.goal, areas,
         conformity: conf ? { note: conf.note || '', by: conf.reviewer_name || '', at: conf.updated_at } : null
       };

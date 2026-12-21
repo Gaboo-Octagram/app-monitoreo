@@ -78,7 +78,7 @@ async function pullCloudAudits(force) {
     list.forEach(c => {
       const l = db.audits.find(a => a.date === c.date);
       if (!l) { db.audits.push(c); changed = true; return; }
-      const dirty = !l.cloudSyncedAt, newer = !l.cloudUpdatedAt || c.updatedAt > l.cloudUpdatedAt;
+      const dirty = !l.cloudSyncedAt, newer = !l.cloudUpdatedAt || SCNormalize.ms(c.updatedAt) > SCNormalize.ms(l.cloudUpdatedAt);
       if (!dirty) {
         /* Si la nube devuelve menos fotos de las que hay aquí (p. ej. fallaron los enlaces),
            no se reemplaza la copia local: las fotos no se pierden por una lectura incompleta. */

@@ -19,6 +19,18 @@
      loadFiles():     Promise<Array>
      saveFiles(f):    Promise<void>
 
+   Reglas (ver src/data/normalize.js):
+     - Fechas de auditoría: 'YYYY-MM-DD'. Marcas de tiempo: comparar con
+       SCNormalize.ms(), nunca como texto.
+     - IDs: SCNormalize.id() (texto en minúscula, vacío → null).
+     - Errores: Error con err.code = 'auth' | 'permission' | 'network' |
+       'schema' | 'quota' | 'storage' | 'unknown'. La interfaz muestra
+       err.message; la lógica decide según err.code, nunca por el texto.
+     - Fotos: los archivos viven en Storage (bucket audit-photos) y las
+       filas solo guardan la ruta (tabla audit_photos). Localmente, las
+       fotos son data URL comprimidas (lib/photos.js) hasta que se sincronizan.
+       Nunca se guardan imágenes como columnas JSON/SQL.
+
    Para agregar Supabase más adelante:
      1. crear src/data/supabase-provider.js
      2. llamar AppData.register('supabase', {...})
