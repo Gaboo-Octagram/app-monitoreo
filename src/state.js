@@ -9,6 +9,8 @@
 let db = seed();
 let drafts = {};
 let files = [];
+/* Estado del módulo de informes importados (Configuración). */
+let impState = { uploadArea: '', q: '', area: '', year: '', loading: false, error: '' };
 
 const dEnsure = id => { const d = drafts[id] = drafts[id] || {}; d.checks = d.checks || {}; d.workers = d.workers || {}; return d; };
 
