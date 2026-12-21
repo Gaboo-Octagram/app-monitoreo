@@ -106,7 +106,7 @@ function cfgBosses() {
       <td>${esc(db.areas.filter(a => a.bossId === b.id).map(a => a.name).join(', ')) || '<span class="muted">Sin áreas</span>'}</td>${rowBtns('boss', b.id)}</tr>`), 'Aún no hay jefes. Agrégalos para asignarlos como responsables de un área.');
 }
 
-const BLOCK_TYPES = [['limpieza', 'Limpieza'], ['orden', 'Orden']];
+
 const cfgGroups = a => {
   const hasGeneral = !a.subs.length || a.blocks.some(b => !b.subId) || a.workerIds.some(w => db.workers.some(x => x.id === w) && !subOfWorker(a, w));
   return [...(hasGeneral ? [{ id: '', name: a.subs.length ? 'General' : 'Toda el área' }] : []), ...a.subs];
@@ -409,5 +409,5 @@ async function removeSample() {
    ENRUTADOR Y RENDER
    ===================================================================== */
 
-window.SCViews = Object.assign(window.SCViews || {}, { viewConfig, areaForm, userAct, personForm, BLOCK_TYPES, refreshImported, impListHTML, handleImport, handleFiles, loadSample, removeSample });
+window.SCViews = Object.assign(window.SCViews || {}, { viewConfig, areaForm, userAct, personForm, refreshImported, impListHTML, handleImport, handleFiles, loadSample, removeSample });
 })();

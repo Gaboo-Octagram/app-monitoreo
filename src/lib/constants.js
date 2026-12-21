@@ -13,3 +13,5 @@ const ICONS = [
   '<path d="M3 9l9-6 9 6v11H3V9zM9 20v-6h6v6"/>',
   '<path d="M21 8l-9-5-9 5v8l9 5 9-5V8zM3 8l9 5 9-5M12 13v8"/>'
 ];
+// Bloques de Orden de la configuración (limpieza y orden). Lo usan Configuración y los eventos.
+const BLOCK_TYPES = [['limpieza', 'Limpieza'], ['orden', 'Orden']];
