@@ -74,3 +74,10 @@ async function flushDrafts() {
   saveDraftsSoon.cancel();
   await saveDrafts();
 }
+
+/* Rol, conformidad y catálogo en la nube (roles-catalogo.js y app.js). */
+let headMode = false;
+let authRole = null;
+let confByDate = new Map();   // fecha → { note, by, at } (para monitora y administrador)
+let catalogCloud = false;
+let catalogRetry = false;   // se reintenta el catálogo al guardar (app.js y roles-catalogo.js)
