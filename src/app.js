@@ -24,55 +24,11 @@ const CAL = svg('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2
 /* ---------- Estado de datos ----------
    db, drafts y files (y el estado de la interfaz, ui) viven en src/state.js. */
 
-async function hydrate() {
-  const v2 = await AppData.loadDB();
-  if (v2) {
-    db = normalizeDB(v2);
-  } else {
-    const v1 = await AppData.loadLegacyDB();
-    db = v1 ? normalizeDB(migrateV1(v1)) : seed();
-    await save();
-  }
-  drafts = (await AppData.loadDrafts()) || {};
-  files = (await AppData.loadFiles()) || [];
-}
-
-let savedTimer = null;
-/* Aviso discreto de "Guardado" en la barra superior. */
-function flashSaved() {
-  const el = $('#saveState');
-  if (!el) return;
-  el.hidden = false;
-  clearTimeout(savedTimer);
-  savedTimer = setTimeout(() => { el.hidden = true; }, 1500);
-}
-
-async function save() {
-  try { await AppData.saveDB(db); flashSaved(); catalogSyncSoon(); return true; }
-  catch (e) { toast(e.message || 'No se pudo guardar.', 'error'); return false; }
-}
-
-/* Los borradores no se escriben en cada clic: con fotos, cada escritura
-   puede pesar varios MB. Se agrupan y se escriben a los 400 ms. */
-let draftsDirty = false;
-
-async function saveDrafts() {
-  try { await AppData.saveDrafts(drafts); draftsDirty = false; flashSaved(); return true; }
-  catch (e) { toast(e.message || 'No se pudo guardar el borrador.', 'error'); return false; }
-}
-
-const saveDraftsSoon = debounce(() => { if (draftsDirty) saveDrafts(); }, 400);
-const markDrafts = () => { draftsDirty = true; saveDraftsSoon(); };
-
-/* Escribe ya lo pendiente: al guardar la auditoría, cambiar de pantalla
-   o cerrar la pestaña. */
-async function flushDrafts() {
-  if (!draftsDirty) return;
-  saveDraftsSoon.cancel();
-  await saveDrafts();
-}
 
 
+
+
+setNotifiers({ toast: (m, t) => toast(m, t), catalogSync: () => catalogSyncSoon() });
 
 /* ---------- Cálculos ---------- */
 const bossName = id => (db.bosses.find(b => b.id === id) || {}).name || '';
