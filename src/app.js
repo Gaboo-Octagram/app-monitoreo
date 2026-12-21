@@ -22,10 +22,7 @@ const CAL = svg('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2
    src/data/model.js. Acá solo se usan. */
 
 /* ---------- Estado de datos ----------
-   db, drafts y files se llenan en hydrate() antes del primer render. */
-let db = seed();
-let drafts = {};
-let files = [];
+   db, drafts y files (y el estado de la interfaz, ui) viven en src/state.js. */
 
 async function hydrate() {
   const v2 = await AppData.loadDB();
@@ -75,17 +72,7 @@ async function flushDrafts() {
   await saveDrafts();
 }
 
-const dEnsure = id => { const d = drafts[id] = drafts[id] || {}; d.checks = d.checks || {}; d.workers = d.workers || {}; return d; };
 
-/* ---------- Estado de la interfaz ---------- */
-const ui = {
-  openAreas: new Set(), openDays: new Set(), closedObs: new Set(), invalid: new Set(), init: false,
-  hist: { q: '', area: '', from: '', to: '', only: '' },
-  auditDate: '',
-  sum: { period: 'week', ref: todayISO(), weeks: 3, cat: 'trabajadores', heatOpen: {} },   // heatOpen: áreas abiertas o cerradas a mano en la tabla de calor
-  cfgTab: 'areas', cfgArea: '', cfgSub: '', users: { list: null, loading: false, error: '' },
-  groups: { open: new Set(), closed: new Set() }   // meses y semanas del Historial
-};
 
 /* ---------- Cálculos ---------- */
 const bossName = id => (db.bosses.find(b => b.id === id) || {}).name || '';
@@ -554,14 +541,6 @@ function filteredAudits() {
 /* ---------- Historial agrupado: mes → semana → día ----------
    El mes más reciente y su semana más reciente se abren solos; el resto
    queda cerrado. Con filtros activos se abre todo, para ver los resultados. */
-const SHORT_MONTH = d => MONTHS[d.getMonth()].slice(0, 3);
-const parseISO = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
-const isoOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-function weekStartISO(iso) { const d = parseISO(iso), k = (d.getDay() + 6) % 7; d.setDate(d.getDate() - k); return isoOf(d); }
-function weekLabel(startIso) {
-  const a = parseISO(startIso), b = parseISO(startIso); b.setDate(b.getDate() + 6);
-  return a.getMonth() === b.getMonth() ? `Semana del ${a.getDate()} al ${b.getDate()} de ${MONTHS[b.getMonth()]}` : `Semana del ${a.getDate()} ${SHORT_MONTH(a)} al ${b.getDate()} ${SHORT_MONTH(b)}`;
-}
 const filtersActive = () => Object.values(ui.hist).some(Boolean);
 const auditAvg = areas => avg(areas.filter(r => !r.notEvaluated).map(areaPct).filter(x => x !== null));
 
@@ -735,21 +714,6 @@ function editAuditModal(id) {
 /* =====================================================================
    VISTA: RESUMEN
    ===================================================================== */
-function periodRange(period, ref) {
-  const d = parseISO(ref); let a, b;
-  if (period === 'day') { a = b = d; }
-  else if (period === 'week') { a = new Date(d); a.setDate(d.getDate() - (d.getDay() + 6) % 7); b = new Date(a); b.setDate(a.getDate() + 6); }
-  else if (period === 'month') { a = new Date(d.getFullYear(), d.getMonth(), 1); b = new Date(d.getFullYear(), d.getMonth() + 1, 0); }
-  else { a = new Date(d.getFullYear(), 0, 1); b = new Date(d.getFullYear(), 11, 31); }
-  return [isoDate(a), isoDate(b)];
-}
-function periodLabel(period, from, to) {
-  const a = parseISO(from);
-  if (period === 'day') return longDate(a);
-  if (period === 'week') return `Semana del ${fmtDate(from)} al ${fmtDate(to)}`;
-  if (period === 'month') return `${MONTHS[a.getMonth()][0].toUpperCase() + MONTHS[a.getMonth()].slice(1)} de ${a.getFullYear()}`;
-  return `Año ${a.getFullYear()}`;
-}
 function shiftRef(dir) {
   const d = parseISO(ui.sum.ref), p = ui.sum.period;
   if (p === 'day') d.setDate(d.getDate() + dir);
