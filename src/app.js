@@ -22,10 +22,7 @@ const CAL = svg('<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2
    src/data/model.js. Acá solo se usan. */
 
 /* ---------- Estado de datos ----------
-   db, drafts y files se llenan en hydrate() antes del primer render. */
-let db = seed();
-let drafts = {};
-let files = [];
+   db, drafts y files (y el estado de la interfaz, ui) viven en src/state.js. */
 
 async function hydrate() {
   const v2 = await AppData.loadDB();
@@ -75,17 +72,7 @@ async function flushDrafts() {
   await saveDrafts();
 }
 
-const dEnsure = id => { const d = drafts[id] = drafts[id] || {}; d.checks = d.checks || {}; d.workers = d.workers || {}; return d; };
 
-/* ---------- Estado de la interfaz ---------- */
-const ui = {
-  openAreas: new Set(), openDays: new Set(), closedObs: new Set(), invalid: new Set(), init: false,
-  hist: { q: '', area: '', from: '', to: '', only: '' },
-  auditDate: '',
-  sum: { period: 'week', ref: todayISO(), weeks: 3, cat: 'trabajadores', heatOpen: {} },   // heatOpen: áreas abiertas o cerradas a mano en la tabla de calor
-  cfgTab: 'areas', cfgArea: '', cfgSub: '', users: { list: null, loading: false, error: '' },
-  groups: { open: new Set(), closed: new Set() }   // meses y semanas del Historial
-};
 
 /* ---------- Cálculos ---------- */
 const bossName = id => (db.bosses.find(b => b.id === id) || {}).name || '';
