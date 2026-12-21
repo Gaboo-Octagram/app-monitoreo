@@ -84,6 +84,7 @@ window.addEventListener('sc-auth', () => {
   const role = window.SCAuth ? SCAuth.role() : null;
   if (role === authRole) return;
   authRole = role;
+  render(true);   // el menú y las vistas dependen del rol: se redibujan al conocerlo
   if (role) refreshImported(true);
   if (role === HEAD_ROLE) enterHeadMode();
   else if (headMode) location.reload();   // vuelve a cargar los datos locales de este navegador
