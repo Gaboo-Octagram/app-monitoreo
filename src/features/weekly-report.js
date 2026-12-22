@@ -186,5 +186,7 @@
     return `<table class="wr"><thead><tr><td>${head}</td></tr></thead><tfoot><tr><td>${foot}</td></tr></tfoot><tbody><tr><td class="wr-body">${body}</td></tr></tbody></table>`;
   }
 
-  window.SCWeekly = { compute, html, isoWeek, levelOf, LEVELS, words };
+  if (typeof window !== 'undefined') window.SCWeekly = { compute, html, isoWeek, levelOf, LEVELS, words };
+  // Solo para pruebas en Node: funciones puras de fecha y de texto.
+  if (typeof module !== 'undefined' && module.exports) module.exports = { isoWeek, mondayOf, addDays, parse, iso, words, levelOf };
 })();

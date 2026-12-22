@@ -1,6 +1,7 @@
 // src/supabaseClient.example.js
 // Copia este archivo como src/supabaseClient.js y rellena tus datos.
-// El archivo real está en .gitignore y no se sube al repositorio.
+// Nota: src/supabaseClient.js SÍ está en git, porque Cloudflare publica src/ sin build.
+// La clave anon es pública; la seguridad real está en las políticas RLS. Nunca uses service_role aquí.
 const SUPABASE_URL = "https://TU_PROYECTO.supabase.co";
 const SUPABASE_ANON_KEY = "TU_ANON_KEY_AQUI";
 

@@ -7,8 +7,13 @@
 (function () {
   'use strict';
 
+  /* Excel interpreta como fórmula una celda que empieza con = + - @ o tab/CR:
+     se antepone una comilla simple para que quede como texto (inyección CSV). */
+  const FORMULA_START = /^[=+\-@\t\r]/;
+
   function cell(value) {
-    const text = String(value == null ? '' : value);
+    let text = String(value == null ? '' : value);
+    if (FORMULA_START.test(text)) text = "'" + text;
     return /[";\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
   }
 
@@ -23,5 +28,6 @@
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
 
-  window.SCExport = { cell, build, saveCsv };
+  if (typeof window !== 'undefined') window.SCExport = { cell, build, saveCsv };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { cell, build };
 })();
