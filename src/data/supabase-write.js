@@ -151,7 +151,7 @@
     let auditId = null, updatedAt = null;
     if (existing) {
       /* Otro dispositivo guardó este día después de lo último que bajamos: no se pisa. */
-      if (audit.cloudUpdatedAt && existing.updated_at && existing.updated_at > audit.cloudUpdatedAt) {
+      if (audit.cloudUpdatedAt && existing.updated_at && SCNormalize.ms(existing.updated_at) > SCNormalize.ms(audit.cloudUpdatedAt)) {
         return { skipped: 'conflicto', cloudId: existing.id };
       }
       if (!audit.cloudUpdatedAt && !audit.cloudId && existing.id) {
